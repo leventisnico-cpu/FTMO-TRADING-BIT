@@ -15,8 +15,11 @@ equity premium, and the opening-range tests lost on the short side).
 3. Entry: buy at the next day's open. One position at a time.
 4. 1R = ATR(14) on the signal day. Stop 1R below entry.
 5. Exits (the 5 steps): half at +1R then stop to breakeven; a quarter at +1.25R then
-   stop to +1R; the rest trails 1R below the highest high; anything left is sold at
-   the open after 10 trading days.
+   stop to +1R; the rest trails 1R below the highest high until the stop is hit.
+   Until 2026-12-15 anything left was also sold at the open after 10 trading days;
+   Nico then showed the webinar's five slides and asked to copy them "to the T", and
+   they have no time exit, so it was removed (TIME_EXIT_DAYS = None). Tested first:
+   1994-2026 average +0.113 R per trade without it against +0.118 R with it.
 6. Size = $1,000 risk / 1R (1% of a 100k account; $750 until 2026-12-11, raised at
    Nico's decision). Cost 2 cents per share per side.
 7. Fills are pessimistic: a gap through the stop fills at the open; if a day touches
@@ -62,6 +65,9 @@ def _csv() -> Path:
 
 COST = 0.02
 SMA_DAYS, RSI_DAYS, RSI_MAX, ATR_DAYS, TP2_R, MAX_DAYS = 200, 2, 10.0, 14, 1.25, 10
+# The live rule's time exit: none since 2026-12-15 (the webinar's 5 steps have none).
+# MAX_DAYS stays 10 for variant B (simulate_wide) and the disabled FTMO mirror.
+TIME_EXIT_DAYS: int | None = None
 FORWARD_START = "2026-12-02"  # first entry date of the forward paper comparison
 WIDE_STOP_ATR, EXIT_SMA_DAYS = 2.0, 5  # variant B, fixed on 2026-12-02 before any forward trade
 SPLITS = {"insample": ("1994-01-01", "2012-12-31"), "oos": ("2013-01-01", "2100-01-01")}
@@ -136,7 +142,7 @@ def simulate(df: pd.DataFrame, start: str, end: str) -> pd.DataFrame:
         j = i
         while left and j < n:
             b = df.iloc[j]
-            if j - i >= MAX_DAYS:
+            if TIME_EXIT_DAYS is not None and j - i >= TIME_EXIT_DAYS:
                 gross += (b.open - entry) * left
                 reasons.append("time")
                 left = 0
@@ -308,11 +314,11 @@ def check(before: str | None = None) -> None:
     print(f"{SYMBOL}: SIGNAL: buy {qty} {SYMBOL} at the next open (market order).")
     print(f"From the fill price: stop -{r:.2f}, sell {qty // 2} at +{r:.2f},")
     print(f"sell {qty // 4} at +{TP2_R * r:.2f}, trail the rest {r:.2f} below the high,")
-    print(f"sell anything left at the open after {MAX_DAYS} trading days.")
+    print("no time exit: the last quarter stays until its trailing stop is hit.")
 
 
 def plan(entry_date: str, fill: float, r: float) -> None:
-    """Morning management of an open trade: levels, where the stop belongs, time exit."""
+    """Morning management of an open trade: levels and where the stop belongs."""
     fetch()
     df = load()
     today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
@@ -333,10 +339,12 @@ def plan(entry_date: str, fill: float, r: float) -> None:
         stop, stage = fill - r, "no target reached yet: initial stop"
     print(f"completed days held {len(held)}  highest high {best:.2f}")
     print(f"STOP SHOULD BE {stop:.2f} ({stage})")
-    if len(held) >= MAX_DAYS:
+    if TIME_EXIT_DAYS is not None and len(held) >= TIME_EXIT_DAYS:
         print("TIME EXIT DUE: sell everything left at market now and cancel working orders.")
+    elif TIME_EXIT_DAYS is not None:
+        print(f"time exit in {TIME_EXIT_DAYS - len(held)} more trading day(s)")
     else:
-        print(f"time exit in {MAX_DAYS - len(held)} more trading day(s)")
+        print("no time exit: hold until the stop is hit")
 
 
 def main() -> None:
