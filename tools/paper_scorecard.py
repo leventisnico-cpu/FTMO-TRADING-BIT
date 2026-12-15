@@ -57,6 +57,13 @@ REGIME_DAYS = 60
 OUT = TV / "scorecard.txt"
 NY = ZoneInfo("America/New_York")
 SYMBOL = "AMEX:SPY"
+# QQQ added to the live paper routine 2026-12-15 (Nico: "Yes"); same rules and risk.
+LIVE = {
+    "AMEX:SPY": TV / "dip_forward_compare.csv",
+    "NASDAQ:QQQ": TV / "dip_forward_compare_qqq.csv",
+}
+LIVE_FROM = {"NASDAQ:QQQ": "2026-12-16"}  # first morning QQQ can be traded live
+OPEN_TRADES = {"AMEX:SPY": OPEN_TRADE, "NASDAQ:QQQ": TV / "dip_open_trade_qqq.json"}
 TASKS = ("open-orders", "daily-check", "weekly-review")
 # On time: the morning run inside the entry window, the check after the close.
 ENTRY_WINDOW = (time(9, 30), time(11, 0))
@@ -75,29 +82,32 @@ def stamp(task: str) -> None:
     print(f"run stamped: {task} {now:%Y-%m-%d %H:%M} New York")
 
 
-def rule_list() -> pd.DataFrame:
+def rule_list(forward: Path = FORWARD) -> pd.DataFrame:
     """Variant A of the forward comparison: the rule's own trades since the forward start."""
     cols = ["entry_date", "exits", "pnl_usd"]
-    if not FORWARD.exists():
+    if not forward.exists():
         return pd.DataFrame(columns=cols)
-    fw = pd.read_csv(FORWARD, dtype=str)
+    fw = pd.read_csv(forward, dtype=str)
     if "entry_date" not in fw.columns:  # written with no trades yet
         return pd.DataFrame(columns=cols)
     return fw[fw.variant.str.startswith("A")][cols]
 
 
 def live_trades() -> pd.DataFrame:
-    """Finished live paper trades on SPY since the forward start, oldest exit first."""
+    """Finished live paper trades (SPY, and QQQ from 2026-12-15) since the forward start."""
     j = pd.read_csv(JOURNAL, dtype=str).fillna("")
-    j = j[(j.symbol == SYMBOL) & (j.pnl_usd != "") & ~j.setup.str.startswith("REPLAY")]
+    j = j[j.symbol.isin(list(LIVE)) & (j.pnl_usd != "") & ~j.setup.str.startswith("REPLAY")]
     j = j[j.date >= rules.FORWARD_START].copy()
     j["pnl"] = j.pnl_usd.astype(float)
     j["r"] = pd.to_numeric(j.r_multiple, errors="coerce")
     found = j.exit_time_ny.str.extract(f"({_DATE.pattern})")[0]
     j["exit_date"] = found.fillna(j.date)
-    rule_entries = set(rule_list().entry_date)
+    rule_entries = {(sym, d) for sym, fw in LIVE.items() for d in rule_list(fw).entry_date}
     text = (j.setup + " " + j.notes).str.lower()
-    j["off_rule"] = text.str.contains("off-rule") | ~j.date.isin(rule_entries)
+    listed = pd.Series(
+        [(s, d) in rule_entries for s, d in zip(j.symbol, j.date, strict=True)], index=j.index
+    )
+    j["off_rule"] = text.str.contains("off-rule") | ~listed
     return j.sort_values("exit_date").reset_index(drop=True)
 
 
@@ -192,12 +202,20 @@ def results_section(t: pd.DataFrame, lines: list[str]) -> None:
 
 def execution_section(t: pd.DataFrame, lines: list[str]) -> None:
     """Live result against the rule's own list for the same trades, and missed entries."""
-    a = rule_list()
+    for sym, fw in LIVE.items():
+        a = rule_list(fw)
+        a = a[a.entry_date >= LIVE_FROM.get(sym, "")]
+        _execution(t[t.symbol == sym], a, OPEN_TRADES[sym], sym, lines)
+
+
+def _execution(
+    t: pd.DataFrame, a: pd.DataFrame, open_file: Path, sym: str, lines: list[str]
+) -> None:
     if a.empty:
         return
     done = a[~a.exits.str.contains("open")]
     done = done.assign(list_pnl=done.pnl_usd.astype(float))[["entry_date", "list_pnl"]]
-    lines.append("EXECUTION (live against the rule's own list)")
+    lines.append(f"EXECUTION {sym} (live against the rule's own list)")
     m = t[~t.off_rule].merge(done, left_on="date", right_on="entry_date")
     if len(m):
         gap = m.pnl.sum() - m.list_pnl.sum()
@@ -205,7 +223,11 @@ def execution_section(t: pd.DataFrame, lines: list[str]) -> None:
             f"  live {m.pnl.sum():+,.2f} vs list {m.list_pnl.sum():+,.2f}"
             f" on the same {len(m)} trade(s): gap {gap:+,.2f} USD"
         )
-    open_entry = json.loads(OPEN_TRADE.read_text())["entry_date"] if OPEN_TRADE.exists() else ""
+    open_entry = (
+        json.loads(open_file.read_text(encoding="utf-8"))["entry_date"]
+        if open_file.exists()
+        else ""
+    )
     missed = [d for d in a.entry_date if d not in set(t.date) and d != open_entry]
     lines.append(
         f"  rule entries in the list {len(a)}; not traded live: "
