@@ -28,3 +28,33 @@ share per side. One position per ETF at a time. No parameter is changed for any 
   and how often trades overlap in time.
 * If no ETF passes, the routine stays SPY only. Nothing live changes from this note
   without Nico's decision.
+
+## Results (2026-12-15, run once)
+
+In-sample 2013-2019 (pass: >= 100 trades, avg > +0.10 R, PF > 1.2):
+
+| ETF | trades | avg R | win | PF | verdict |
+|---|---|---|---|---|---|
+| SPY (for reference) | 190 | +0.068 | 54.2% | 1.14 | would fail this bar |
+| QQQ | 189 | +0.142 | 55.6% | 1.30 | **PASS** |
+| IWM | 179 | -0.079 | 47.5% | 0.86 | fail |
+| DIA | 205 | +0.013 | 49.3% | 1.02 | fail |
+
+Out-of-sample 2020-01-01 to 2026-12-15, SPY and QQQ:
+
+| | trades | avg R | win | PF |
+|---|---|---|---|---|
+| SPY | 200 | +0.185 | 55.5% | 1.40 |
+| QQQ | 196 | +0.129 | 54.6% | 1.27 |
+| combined | 396 (57 a year) | +0.157 | 55.1% | 1.33 |
+
+At a fixed 1% of 100k per trade the pair made about 8,900 USD a year (SPY alone about
+5,400), with a max drawdown of -13,315 USD and a longest losing streak of 7. The two
+enter on the same day on 49% of entry days, so losses cluster. By year (trades / R):
+2020 52/+1.7, 2021 58/+9.0, 2022 59/+1.6, 2023 56/+28.0, 2024 58/+16.5, 2025 54/+6.6,
+2026 59/-1.2.
+
+**Verdict:** QQQ passes and holds up out of sample; it roughly doubles the trade count
+and adds about 65% to yearly profit at the same risk. IWM and DIA do not qualify. It
+remains far from 1,000 USD a day: that would need about 28x more capital or risk.
+Adding QQQ to the live paper routine is Nico's decision.
