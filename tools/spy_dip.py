@@ -54,7 +54,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "spy"
-RISK_USD = 1000.0  # 750 until 2026-12-11; journal rows before that used 750
+# Nico 2026-12-21: "aim for $5,300 risk per trade"; 1000 from 2026-12-11, 750 before
+RISK_USD = 5300.0
 SYMBOLS = ("SPY", "GLD", "QQQ")  # GLD added 2026-12-02 (dropped 12-04); QQQ added 2026-12-15
 # after passing reports/more_trades_etfs.md, same rules, untuned
 SYMBOL = "SPY"  # set from --symbol
