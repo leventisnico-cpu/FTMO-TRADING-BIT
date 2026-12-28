@@ -177,6 +177,16 @@ def test_gap_and_inverse_gap() -> None:
     assert f.gaps == []
 
 
+def test_a_swing_already_broken_is_not_a_fresh_break() -> None:
+    f = _Frame(MIN)
+    rows = [(10, 11, 8, 9), (9, 11, 9, 10), (10, 10, 6, 7)]  # swing low 8, then a close at 7
+    for i, (o, h, lo, c) in enumerate(rows):
+        f.add(at(9, 30) + MIN * i, o, h, lo, c)
+    assert f.breaks(7.5, False, None)
+    assert not f.breaks(7.5, False, None, fresh=True)
+    assert feed(SHORT, params=Params(fresh_break=True)) == feed(SHORT)
+
+
 # ---------------------------------------------------------------------- fills
 
 SIG = Signal(

@@ -60,6 +60,11 @@ trades have a wider stop (+0.18R, too few to read). In V4 it is 210 trades at -0
   left as it was committed. The rule itself is unchanged.
 - The project's TJR skill applied similar rules to QQQ and SPY on 8 to 18 December 2026 to write worked
   examples, and looked at the outcomes. Those days are no longer unseen.
+- Review found that a 1-minute swing already broken before the retrace could still trigger an entry.
+  `Params.fresh_break=True` requires a new break. It is off by default, so the published run still
+  reproduces. Run again on 2020-2023 with it on, after the result was known: V1 79 trades at -0.235R
+  (interval -0.56 to +0.11), V2 7 at +0.446R, V3 75 at -0.082R, V4 741 at -0.248R (interval -0.40 to
+  -0.09), V5 79 at +0.005R, V6 137 at -0.211R. The verdict does not change.
 
 ## Next
 

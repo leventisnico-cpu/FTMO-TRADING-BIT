@@ -50,6 +50,9 @@ class Params:
     h1_age: timedelta = timedelta(hours=24)
     h4_age: timedelta = timedelta(days=5)
     min_coverage: float = 0.5  # share of the Asia / London minutes that must exist
+    # Added after the run (review finding, see RESULTS.md): a 1m swing already closed through
+    # cannot trigger an entry later. Off by default, so the published run can be reproduced.
+    fresh_break: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,20 +103,23 @@ class _Frame:
         self.highs: deque[tuple[datetime, float]] = deque(maxlen=2)
         self.lows: deque[tuple[datetime, float]] = deque(maxlen=2)
         self.gaps: list[_Gap] = []
+        self.high_broken = self.low_broken = False  # last swing closed through since it formed
 
     def add(self, ts: datetime, o: float, h: float, lo: float, c: float) -> tuple[bool, bool]:
         """Append a completed bar. Returns (made a swing high, made a swing low)."""
         end = ts + self.step
         made_high = made_low = False
         self.gaps = [g for g in self.gaps if not (c < g.low if g.up else c > g.high)][-20:]
+        self.high_broken |= bool(self.highs) and c > self.highs[-1][1]
+        self.low_broken |= bool(self.lows) and c < self.lows[-1][1]
         if self.bars:
             _, po, ph, pl, pc = self.bars[-1]
             if pc > po and c < o:
                 self.highs.append((end, max(ph, h)))
-                made_high = True
+                made_high, self.high_broken = True, False
             elif pc < po and c > o:
                 self.lows.append((end, min(pl, lo)))
-                made_low = True
+                made_low, self.low_broken = True, False
         self.bars.append((ts, o, h, lo, c))
         if len(self.bars) == 3:
             a, b, d = self.bars
@@ -124,13 +130,15 @@ class _Frame:
                     self.gaps.append(_Gap(False, d[2], a[3], end, d[0]))
         return made_high, made_low
 
-    def breaks(self, close: float, up: bool, since: datetime | None) -> bool:
+    def breaks(self, close: float, up: bool, since: datetime | None, fresh: bool = False) -> bool:
         """Would a bar closing here break structure, or invert every opposing gap?
 
-        ``since`` limits both to swings and gaps formed after it. Call BEFORE ``add``.
+        ``since`` limits both to swings and gaps formed after it; ``fresh`` ignores a swing that
+        an earlier bar already closed through. Call BEFORE ``add``.
         """
         swings = self.highs if up else self.lows
-        if swings and (since is None or swings[-1][0] > since):
+        spent = fresh and (self.high_broken if up else self.low_broken)
+        if swings and not spent and (since is None or swings[-1][0] > since):
             level = swings[-1][1]
             if (close > level) if up else (close < level):
                 return True
@@ -386,7 +394,7 @@ class TjrSweep:
             return None  # the bar that reached the zone cannot also be the trigger
         long = su.side == "long"
         s = 1 if long else -1
-        if not st.m1.breaks(b.close, long, su.confirmed):
+        if not st.m1.breaks(b.close, long, su.confirmed, self.p.fresh_break):
             return None
         if self._partner_flow(b.symbol, b.ts) != s:
             return None
