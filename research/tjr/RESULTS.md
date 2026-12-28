@@ -52,6 +52,15 @@ trades have a wider stop (+0.18R, too few to read). In V4 it is 210 trades at -0
 - **Look-ahead:** the loader reads only the split's dates, and a test shows that a later bar cannot
   change a signal.
 
+## Notes added after the run
+
+- The swing in rule 3 is TJR's own, not a guess: "a high consists of an up candle, then a down
+  candle", at the highest wick of the two
+  ([The ONLY Liquidity Guide](https://sozai.app/transcript/only-liquidity-guide-need/)). `RULES.md` is
+  left as it was committed. The rule itself is unchanged.
+- The project's TJR skill applied similar rules to QQQ and SPY on 8 to 18 December 2026 to write worked
+  examples, and looked at the outcomes. Those days are no longer unseen.
+
 ## Next
 
 2024-2025 (and 2026) stay unused for a different idea. Do not adjust these rules and run 2020-2023 again.
